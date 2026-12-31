@@ -36,5 +36,4 @@ warn_unused_configs = true
 testpaths = ["tests"]
 
 [tool.py-lint]
-size_exceptions = ["src/py_lint_acid/rules.py"]
 layout = "src"
