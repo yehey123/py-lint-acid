@@ -26,7 +26,7 @@ def _imports_sqlite(tree: ast.Module) -> bool:
 def _check_acid008(path: Path, source: str, tree: ast.Module, severity: Severity) -> list[Finding]:
     if not _imports_sqlite(tree):
         return []
-    connects = [
+    connects: list[ast.Call] = [
         n
         for n in ast.walk(tree)
         if isinstance(n, ast.Call)
@@ -36,9 +36,9 @@ def _check_acid008(path: Path, source: str, tree: ast.Module, severity: Severity
     if not connects:
         return []
     findings: list[Finding] = []
-    low = source.lower()
+    low: str = source.lower()
     if "wal" not in low or "busy_timeout" not in low:
-        first = connects[0]
+        first: ast.Call = connects[0]
         findings.append(
             Finding(
                 rule="ACID008",
@@ -52,7 +52,7 @@ def _check_acid008(path: Path, source: str, tree: ast.Module, severity: Severity
     for fn in ast.walk(tree):
         if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
-        fn_connects = [
+        fn_connects: list[ast.Call] = [
             n
             for n in ast.walk(fn)
             if isinstance(n, ast.Call)

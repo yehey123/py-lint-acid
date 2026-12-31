@@ -15,12 +15,12 @@ from py_lint_acid.rules.helpers import _dotted_name, _is_db_receiver
 def _check_solid002(
     path: Path, tree: ast.Module, config: Config, severity: Severity
 ) -> list[Finding]:
-    count = 0
+    count: int = 0
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
-        is_db_func = isinstance(node.func, ast.Name) and node.func.id in _DIRECT_DB_FUNCS
-        is_db_method = (
+        is_db_func: bool = isinstance(node.func, ast.Name) and node.func.id in _DIRECT_DB_FUNCS
+        is_db_method: bool = (
             isinstance(node.func, ast.Attribute)
             and node.func.attr in _DIRECT_DB_METHODS
             and _is_db_receiver(node.func.value)
