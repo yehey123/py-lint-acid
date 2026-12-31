@@ -61,21 +61,25 @@ def _is_external_io_call(call: ast.Call) -> bool:
     return leaf.startswith("send_") and any(k in leaf for k in _SEND_IO_KEYWORDS)
 
 
-def _has_atomic_update_where(calls: list[ast.Call]) -> bool:
-    for call in calls:
-        if not (isinstance(call.func, ast.Attribute) and call.func.attr == "where"):
-            continue
-        cur: ast.AST = call.func.value
-        while isinstance(cur, ast.Call):
-            if isinstance(cur.func, ast.Name) and cur.func.id == "update":
-                return True
-            if isinstance(cur.func, ast.Attribute):
-                if cur.func.attr == "update":
-                    return True
-                cur = cur.func.value
-            else:
-                break
+def _is_update_chain(cur: ast.AST) -> bool:
+    while isinstance(cur, ast.Call):
+        if isinstance(cur.func, ast.Name) and cur.func.id == "update":
+            return True
+        if not isinstance(cur.func, ast.Attribute):
+            return False
+        if cur.func.attr == "update":
+            return True
+        cur = cur.func.value
     return False
+
+
+def _has_atomic_update_where(calls: list[ast.Call]) -> bool:
+    return any(
+        isinstance(call.func, ast.Attribute)
+        and call.func.attr == "where"
+        and _is_update_chain(call.func.value)
+        for call in calls
+    )
 
 
 def _is_toctou_function(
