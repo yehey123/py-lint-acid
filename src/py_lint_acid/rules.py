@@ -453,32 +453,37 @@ def _check_solid003(path: Path, tree: ast.Module, severity: Severity) -> list[Fi
     return findings
 
 
+def _stmt_tablename(stmt: ast.stmt) -> str | None:
+    if not isinstance(stmt, ast.Assign):
+        return None
+    if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
+        for target in stmt.targets:
+            if isinstance(target, ast.Name) and target.id == "__tablename__":
+                return stmt.value.value
+    return None
+
+
+def _stmt_has_user_id(stmt: ast.stmt) -> bool:
+    if isinstance(stmt, ast.Assign):
+        return any(isinstance(t, ast.Name) and t.id == "user_id" for t in stmt.targets)
+    if isinstance(stmt, ast.AnnAssign):
+        return isinstance(stmt.target, ast.Name) and stmt.target.id == "user_id"
+    return (
+        isinstance(stmt, ast.Expr)
+        and isinstance(stmt.value, ast.Call)
+        and _dotted_name(stmt.value.func) in {"Column", "sa.Column"}
+        and _has_str_arg(stmt.value, "user_id")
+    )
+
+
 def _extract_model_info(cls: ast.ClassDef) -> tuple[str | None, bool]:
     tablename: str | None = None
     has_user_id = False
     for stmt in cls.body:
-        if isinstance(stmt, ast.Assign):
-            for target in stmt.targets:
-                if not isinstance(target, ast.Name):
-                    continue
-                if (
-                    target.id == "__tablename__"
-                    and isinstance(stmt.value, ast.Constant)
-                    and isinstance(stmt.value.value, str)
-                ):
-                    tablename = stmt.value.value
-                elif target.id == "user_id":
-                    has_user_id = True
-        elif (
-            isinstance(stmt, ast.AnnAssign)
-            and isinstance(stmt.target, ast.Name)
-            and stmt.target.id == "user_id"
-        ) or (
-            isinstance(stmt, ast.Expr)
-            and isinstance(stmt.value, ast.Call)
-            and _dotted_name(stmt.value.func) in {"Column", "sa.Column"}
-            and _has_str_arg(stmt.value, "user_id")
-        ):
+        name = _stmt_tablename(stmt)
+        if name is not None:
+            tablename = name
+        if _stmt_has_user_id(stmt):
             has_user_id = True
     return tablename, has_user_id
 
@@ -525,6 +530,41 @@ def check_project_tenant_models(
     ]
 
 
+def _check_non_test_file(
+    path: Path, source: str, tree: ast.Module, config: Config
+) -> list[Finding]:
+    findings = _check_fn_transactions(
+        path,
+        tree,
+        config.severity_for("ACID001"),
+        config.severity_for("ACID003"),
+        config.severity_for("ACID004"),
+    )
+    if (
+        matches_any_glob(path, config.service_globs)
+        and (sev := config.severity_for("ACID002")) is not None
+    ):
+        findings.extend(_check_acid002(path, tree, sev))
+    for rule_id, fn in (
+        ("ACID005", lambda s: _check_acid005(path, tree, s)),
+        ("ACID008", lambda s: _check_acid008(path, source, tree, s)),
+        ("ACID009", lambda s: _check_acid009(path, tree, s)),
+    ):
+        if (sev := config.severity_for(rule_id)) is not None:
+            findings.extend(fn(sev))
+    if (
+        matches_any_glob(path, config.route_globs)
+        and (sev := config.severity_for("SOLID002")) is not None
+    ):
+        findings.extend(_check_solid002(path, tree, config, sev))
+    if (
+        matches_any_glob(path, config.model_globs)
+        and (sev := config.severity_for("SOLID003")) is not None
+    ):
+        findings.extend(_check_solid003(path, tree, sev))
+    return findings
+
+
 def check_file(path: Path, source: str, tree: ast.Module, config: Config) -> list[Finding]:
     """Run all single-file ACID and web-DB SOLID rules."""
     findings: list[Finding] = []
@@ -532,36 +572,7 @@ def check_file(path: Path, source: str, tree: ast.Module, config: Config) -> lis
     is_migration = matches_any_glob(path, config.migration_globs)
 
     if not is_test:
-        findings.extend(
-            _check_fn_transactions(
-                path,
-                tree,
-                config.severity_for("ACID001"),
-                config.severity_for("ACID003"),
-                config.severity_for("ACID004"),
-            )
-        )
-        if (
-            matches_any_glob(path, config.service_globs)
-            and (sev := config.severity_for("ACID002")) is not None
-        ):
-            findings.extend(_check_acid002(path, tree, sev))
-        if (sev := config.severity_for("ACID005")) is not None:
-            findings.extend(_check_acid005(path, tree, sev))
-        if (sev := config.severity_for("ACID008")) is not None:
-            findings.extend(_check_acid008(path, source, tree, sev))
-        if (sev := config.severity_for("ACID009")) is not None:
-            findings.extend(_check_acid009(path, tree, sev))
-        if (
-            matches_any_glob(path, config.route_globs)
-            and (sev := config.severity_for("SOLID002")) is not None
-        ):
-            findings.extend(_check_solid002(path, tree, config, sev))
-        if (
-            matches_any_glob(path, config.model_globs)
-            and (sev := config.severity_for("SOLID003")) is not None
-        ):
-            findings.extend(_check_solid003(path, tree, sev))
+        findings.extend(_check_non_test_file(path, source, tree, config))
 
     if is_migration and (sev := config.severity_for("ACID006")) is not None:
         findings.extend(_check_acid006(path, tree, sev))
