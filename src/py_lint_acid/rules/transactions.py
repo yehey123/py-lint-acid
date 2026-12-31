@@ -26,12 +26,12 @@ def _is_db_mutation_call(call: ast.Call) -> bool:
 
 
 def _is_external_io_call(call: ast.Call) -> bool:
-    name = _dotted_name(call.func)
+    name: str | None = _dotted_name(call.func)
     if name is None:
         return False
     if name.startswith(_EXT_IO_PREFIXES):
         return True
-    leaf = name.split(".")[-1]
+    leaf: str = name.split(".")[-1]
     return leaf.startswith("send_") and any(k in leaf for k in _SEND_IO_KEYWORDS)
 
 
@@ -60,12 +60,12 @@ def _is_toctou_function(
     fn: ast.FunctionDef | ast.AsyncFunctionDef,
     calls: list[ast.Call],
 ) -> bool:
-    has_lock = any(
+    has_lock: bool = any(
         isinstance(c.func, ast.Attribute) and c.func.attr == "with_for_update" for c in calls
     )
     if has_lock or _has_atomic_update_where(calls):
         return False
-    has_read = any(
+    has_read: bool = any(
         (isinstance(c.func, ast.Name) and c.func.id == "select")
         or (
             isinstance(c.func, ast.Attribute)
@@ -96,8 +96,8 @@ def _check_fn_transactions(
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
-        calls = [n for n in ast.walk(node) if isinstance(n, ast.Call)]
-        commits = [
+        calls: list[ast.Call] = [n for n in ast.walk(node) if isinstance(n, ast.Call)]
+        commits: list[ast.Call] = [
             c for c in calls if isinstance(c.func, ast.Attribute) and c.func.attr == "commit"
         ]
         if sev_001 is not None and len(commits) >= 2:

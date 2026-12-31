@@ -6,7 +6,7 @@ import ast
 from pathlib import Path
 
 from py_lint.config import Config, matches_any_glob
-from py_lint.models import Finding
+from py_lint.models import Finding, Severity
 
 from py_lint_acid.rules.helpers import _dotted_name, _has_str_arg
 
@@ -36,9 +36,9 @@ def _stmt_has_user_id(stmt: ast.stmt) -> bool:
 
 def _extract_model_info(cls: ast.ClassDef) -> tuple[str | None, bool]:
     tablename: str | None = None
-    has_user_id = False
+    has_user_id: bool = False
     for stmt in cls.body:
-        name = _stmt_tablename(stmt)
+        name: str | None = _stmt_tablename(stmt)
         if name is not None:
             tablename = name
         if _stmt_has_user_id(stmt):
@@ -51,7 +51,7 @@ def check_project_tenant_models(
     config: Config,
 ) -> list[Finding]:
     """ACID007: ensure multi-tenant SQLAlchemy models define `user_id`."""
-    severity = config.severity_for("ACID007")
+    severity: Severity | None = config.severity_for("ACID007")
     if severity is None:
         return []
     models: list[tuple[Path, ast.ClassDef, str, bool]] = []
@@ -65,8 +65,8 @@ def check_project_tenant_models(
             if tablename is not None:
                 models.append((path, node, tablename, has_uid))
 
-    tenant_count = sum(1 for _, _, _, has_uid in models if has_uid)
-    should_enforce = (
+    tenant_count: int = sum(1 for _, _, _, has_uid in models if has_uid)
+    should_enforce: bool = (
         config.enforce_tenant_models
         if config.enforce_tenant_models is not None
         else tenant_count >= 2

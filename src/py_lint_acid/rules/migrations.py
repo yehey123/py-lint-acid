@@ -11,7 +11,7 @@ from py_lint_acid.rules.helpers import _dotted_name, _has_str_arg, _kw_bool
 
 
 def _is_pass_only_fn(fn: ast.FunctionDef) -> bool:
-    stmts = [
+    stmts: list[ast.stmt] = [
         s for s in fn.body if not (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant))
     ]
     return not stmts or all(isinstance(s, ast.Pass) for s in stmts)
@@ -19,8 +19,10 @@ def _is_pass_only_fn(fn: ast.FunctionDef) -> bool:
 
 def _check_acid006(path: Path, tree: ast.Module, severity: Severity) -> list[Finding]:
     findings: list[Finding] = []
-    funcs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
-    downgrade = funcs.get("downgrade")
+    funcs: dict[str, ast.FunctionDef] = {
+        n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)
+    }
+    downgrade: ast.FunctionDef | None = funcs.get("downgrade")
     if downgrade is None or _is_pass_only_fn(downgrade):
         findings.append(
             Finding(
@@ -32,15 +34,15 @@ def _check_acid006(path: Path, tree: ast.Module, severity: Severity) -> list[Fin
                 message="Alembic migration is missing a real `downgrade()` implementation",
             )
         )
-    upgrade = funcs.get("upgrade")
+    upgrade: ast.FunctionDef | None = funcs.get("upgrade")
     if upgrade is None:
         return findings
-    has_alter_not_null = False
+    has_alter_not_null: bool = False
     nullable_adds: list[ast.Call] = []
     for node in ast.walk(upgrade):
         if not isinstance(node, ast.Call):
             continue
-        name = _dotted_name(node.func)
+        name: str | None = _dotted_name(node.func)
         if (
             name == "op.alter_column"
             and _has_str_arg(node, "user_id")

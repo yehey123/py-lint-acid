@@ -19,7 +19,7 @@ from py_lint_acid.rules.transactions import _check_acid002, _check_acid005, _che
 def _check_non_test_file(
     path: Path, source: str, tree: ast.Module, config: Config
 ) -> list[Finding]:
-    findings = _check_fn_transactions(
+    findings: list[Finding] = _check_fn_transactions(
         path,
         tree,
         config.severity_for("ACID001"),
@@ -55,8 +55,8 @@ def _check_non_test_file(
 def check_file(path: Path, source: str, tree: ast.Module, config: Config) -> list[Finding]:
     """Run all single-file ACID and web-DB SOLID rules."""
     findings: list[Finding] = []
-    is_test = matches_any_glob(path, config.test_globs)
-    is_migration = matches_any_glob(path, config.migration_globs)
+    is_test: bool = matches_any_glob(path, config.test_globs)
+    is_migration: bool = matches_any_glob(path, config.migration_globs)
 
     if not is_test:
         findings.extend(_check_non_test_file(path, source, tree, config))
